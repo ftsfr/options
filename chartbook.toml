@@ -20,7 +20,7 @@ build = "doit"
 [notebooks.summary_options]
 name = "summary_options"
 description = "Summary statistics and visualization of SPX option portfolio returns"
-path = "_output/summary_options.ipynb"
+path = "_output/summary_options_ipynb.ipynb"
 publishable = true
 
 [dataframes.ftsfr_hkm_option_returns]
