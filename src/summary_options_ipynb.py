@@ -23,8 +23,13 @@ DATA_DIR = BASE_DIR / "_data"
 #
 # ### Data Sources
 #
-# - WRDS OptionMetrics (SPX options, secid=108105)
-# - T-Bill rates for risk-free rate
+# - WRDS OptionMetrics (SPX options, secid=108105), January 1996 to December 2024
+# - Interest rates implied by put-call parity. Three-month T-bill rates are used only
+#   for the first pass of implied volatilities in the filters, and on dates without an
+#   implied rate.
+#
+# The method, the problems found in the papers, and the comparison with the published
+# series are described in `docs_src/replication_notes.md`.
 
 # %% [markdown]
 # ## HKM 18 Portfolios
@@ -54,6 +59,30 @@ hkm_stats = hkm_wide.describe().T
 hkm_stats['skewness'] = hkm_wide.skew()
 hkm_stats['kurtosis'] = hkm_wide.kurtosis()
 print(hkm_stats[['mean', 'std', 'min', 'max', 'skewness', 'kurtosis']].to_string())
+
+# %% [markdown]
+# ### Average Return by Moneyness
+#
+# Average returns fall with moneyness for both calls and puts. For the puts, which are
+# sold, this means that selling out-of-the-money puts (moneyness below 1) has paid the
+# most. These are raw returns, not returns in excess of the T-bill rate.
+
+# %%
+average_returns = pd.DataFrame(
+    {
+        'moneyness': [int(name.split('_')[2]) / 1000 for name in hkm_wide.columns],
+        'type': ['Call' if '_C_' in name else 'Short put' for name in hkm_wide.columns],
+        'mean': hkm_wide.mean().to_numpy() * 100,
+    }
+).pivot(index='moneyness', columns='type', values='mean')
+print(average_returns.round(2).to_string())
+
+ax = average_returns.plot(marker='o', figsize=(9, 5), grid=True)
+ax.set_xlabel('Moneyness (strike / index)')
+ax.set_ylabel('Average monthly return (%)')
+ax.set_title('Leverage-adjusted SPX option portfolios, 1996-2024')
+ax.set_ylim(bottom=0)
+plt.show()
 
 # %% [markdown]
 # The chart shows the at-the-money (ATM) and 5% out-of-the-money (OTM) portfolios.

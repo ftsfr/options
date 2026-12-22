@@ -11,6 +11,8 @@ import chartbook
 
 sys.path.insert(1, "./src/")
 
+from calc_filters import DIAGNOSTICS_FILENAME
+from calc_portfolios import DAILY_FILENAME
 from date_config import (
     CJS_FILENAME,
     FINAL_FILENAME,
@@ -18,8 +20,11 @@ from date_config import (
     L1_FILENAME,
     L2_FILENAME,
     L3_FILENAME,
+    L3_IV_ONLY_FILENAME,
     RAW_FILENAMES,
 )
+from option_quotes import UNFILTERED_FILENAME
+from validate_against_published import HKM_PATH
 
 BASE_DIR = chartbook.env.get_project_root()
 DATA_DIR = BASE_DIR / "_data"
@@ -79,18 +84,24 @@ def task_calc_filters():
     return {
         "actions": ["python src/calc_filters.py"],
         "file_dep": [
+            "src/bsm_pricer.py",
             "src/calc_filters.py",
             "src/date_config.py",
+            "src/implied_rates.py",
             "src/level_1_filters.py",
             "src/level_2_filters.py",
             "src/level_3_filters.py",
+            "src/option_quotes.py",
             *[DATA_DIR / name for name in RAW_FILENAMES],
         ],
         "targets": [
+            DATA_DIR / UNFILTERED_FILENAME,
             DATA_DIR / L1_FILENAME,
             DATA_DIR / L2_FILENAME,
+            DATA_DIR / L3_IV_ONLY_FILENAME,
             DATA_DIR / L3_FILENAME,
             DATA_DIR / FINAL_FILENAME,
+            OUTPUT_DIR / DIAGNOSTICS_FILENAME,
         ],
         "verbosity": 2,
         "task_dep": ["pull"],
@@ -102,11 +113,16 @@ def task_calc_portfolios():
     return {
         "actions": ["python src/calc_portfolios.py"],
         "file_dep": [
+            "src/bsm_pricer.py",
             "src/calc_portfolios.py",
             "src/date_config.py",
+            "src/implied_rates.py",
+            "src/option_quotes.py",
             DATA_DIR / FINAL_FILENAME,
+            DATA_DIR / UNFILTERED_FILENAME,
         ],
         "targets": [
+            DATA_DIR / DAILY_FILENAME,
             DATA_DIR / CJS_FILENAME,
             DATA_DIR / HKM_FILENAME,
         ],
@@ -128,6 +144,44 @@ def task_format():
         "targets": [
             DATA_DIR / "ftsfr_cjs_option_returns.parquet",
             DATA_DIR / "ftsfr_hkm_option_returns.parquet",
+        ],
+        "verbosity": 2,
+        "task_dep": ["calc_portfolios"],
+    }
+
+
+def task_validate():
+    """Compare the portfolios and filter counts with the published ones."""
+    return {
+        "actions": ["python src/validate_against_published.py"],
+        "file_dep": [
+            "src/validate_against_published.py",
+            "src/calc_portfolios.py",
+            DATA_DIR / DAILY_FILENAME,
+            OUTPUT_DIR / DIAGNOSTICS_FILENAME,
+            # Built by a sibling repository, so it may not be there yet.
+            *([HKM_PATH] if HKM_PATH.exists() else []),
+        ],
+        "targets": [OUTPUT_DIR / "validation_filter_counts.csv"],
+        "verbosity": 2,
+        "task_dep": ["calc_portfolios"],
+    }
+
+
+def task_sensitivity():
+    """Measure how much three choices in the portfolio step matter."""
+    return {
+        "actions": ["python src/sensitivity_checks.py"],
+        "file_dep": [
+            "src/sensitivity_checks.py",
+            "src/calc_portfolios.py",
+            DATA_DIR / DAILY_FILENAME,
+            DATA_DIR / FINAL_FILENAME,
+            DATA_DIR / UNFILTERED_FILENAME,
+        ],
+        "targets": [
+            OUTPUT_DIR / "sensitivity_checks.csv",
+            OUTPUT_DIR / "days_not_rebalanced.csv",
         ],
         "verbosity": 2,
         "task_dep": ["calc_portfolios"],
@@ -199,6 +253,7 @@ def task_generate_pipeline_site():
         "actions": ["chartbook docs build -f"],
         "file_dep": [
             "chartbook.toml",
+            "docs_src/replication_notes.md",
             *notebook_files,
             OUTPUT_DIR / "options_returns_replication.html",
             OUTPUT_DIR / "options_cumulative_returns.html",

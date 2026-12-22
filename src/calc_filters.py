@@ -1,36 +1,29 @@
 """
-Apply all CJS (2013) filters to SPX options data.
-Converts combined_filters.ipynb to a script.
+Apply the filters of CJS (2013), Appendix B, to the SPX option quotes.
 
-The sample is ~44M raw rows, so the chain runs in two stages:
+The sample is about 44 million raw rows, so the work runs in three stages:
 
-1. Per-year: the Level 1 filters and the row-wise Level 2 filters. Every filter
-   here is either row-wise or keyed on a subset containing `date`, so a
-   partition that keeps each trading day intact gives identical results to a
-   single pass. Peak memory is one chunk plus one year rather than the whole
-   panel.
-2. Global, after concatenation: `implied_interest_rate_filter` (medians by
-   maturity across the sample) and all of Level 3 (IV outlier thresholds are
-   standard deviations by moneyness bin, and the put-call parity threshold is a
-   standard deviation, both computed over the whole panel). These cannot be
-   partitioned without changing their thresholds.
+1. Year by year: resolve duplicates, save the unfiltered quotes that later
+   supply sale prices, remove zero bids, and estimate the dividend yield.
+2. Year by year: the Level 2 filters, which only compare quotes within a day.
+3. All years together: the Level 3 filters, whose thresholds are standard
+   deviations over the whole sample.
+
+A count of quotes after every filter is written to _output, so that it can be
+set beside the paper's Table B.1.
 """
 
-import gc
+import shutil
 import sys
 from pathlib import Path
 
 sys.path.insert(0, "./src")
 
-import pandas as pd
-import pyarrow as pa
+import polars as pl
 import pyarrow.parquet as pq
 
-# Copy-on-write makes rename/assign lazy, so the filter stages below don't
-# each duplicate the frame. Peak memory would otherwise exceed 25 GB.
-pd.options.mode.copy_on_write = True
-
 import chartbook
+import implied_rates
 import level_1_filters as f1
 import level_2_filters as f2
 import level_3_filters as f3
@@ -40,69 +33,34 @@ from date_config import (
     L1_FILENAME,
     L2_FILENAME,
     L3_FILENAME,
-    PULL_CHUNKS,
-    raw_filename,
+    L3_IV_ONLY_FILENAME,
 )
-from pull_option_data import clean_optm_data
+from option_quotes import (
+    QUOTE_TERMS,
+    UNFILTERED_FILENAME,
+    list_partitions,
+    load_partition,
+    load_tbill_rates,
+)
 
 BASE_DIR = chartbook.env.get_project_root()
 DATA_DIR = BASE_DIR / "_data"
 OUTPUT_DIR = BASE_DIR / "_output"
 
-
-def preprocess(df):
-    """Derived columns the filters expect. Assumes `clean_optm_data` has run."""
-    df["mid_price"] = (df["best_bid"] + df["best_offer"]) / 2
-    df = f1.calc_moneyness(df)
-    return df.rename(columns={"impl_volatility": "IV"})
-
-
-def filter_partition(df):
-    """Level 1 plus the row-wise Level 2 filters for one partition.
-
-    Returns the post-L1 frame (a pipeline output in its own right) and the
-    post-row-wise-L2 frame, along with per-stage row counts.
-    """
-    counts = {"raw": len(df)}
-
-    df = f1.identical_filter(df)
-    df = f1.identical_but_price_filter(df)
-    df = f1.delete_zero_bid_filter(df)
-    l1 = df
-    counts["l1"] = len(l1)
-
-    df = f2.days_to_maturity_filter(l1, min_days=7, max_days=180)
-    counts["after_dtm"] = len(df)
-    df = f2.iv_range_filter(df, min_iv=0.05, max_iv=1.0)
-    counts["after_iv_range"] = len(df)
-    df = f2.moneyness_filter(df, min_moneyness=0.8, max_moneyness=1.2)
-    counts["after_moneyness"] = len(df)
-
-    return l1, df, counts
+DIAGNOSTICS_FILENAME = f"filter_diagnostics_{DATE_RANGE}.csv"
 
 
 class IncrementalParquet:
-    """Append row groups to one parquet file without holding the whole frame.
-
-    The L1 output is roughly 600 MB across the full sample; streaming it keeps
-    it out of memory while still producing the single file the pipeline
-    declares as a target.
-    """
+    """Append row groups to one parquet file without holding the whole frame."""
 
     def __init__(self, path):
         self.path = path
         self._writer = None
-        self._schema = None
 
-    def write(self, df):
-        if df.empty:
-            return
-        table = pa.Table.from_pandas(df, preserve_index=False)
+    def write(self, frame):
+        table = frame.to_arrow()
         if self._writer is None:
-            self._schema = table.schema
-            self._writer = pq.ParquetWriter(self.path, self._schema)
-        elif not table.schema.equals(self._schema):
-            table = table.cast(self._schema)
+            self._writer = pq.ParquetWriter(self.path, table.schema)
         self._writer.write_table(table)
 
     def close(self):
@@ -110,112 +68,106 @@ class IncrementalParquet:
             self._writer.close()
 
 
-def run_partitioned_stage():
-    """Stage 1: per-year L1 and row-wise L2 over every raw chunk."""
-    l1_writer = IncrementalParquet(DATA_DIR / L1_FILENAME)
-    l2_parts = []
-    per_year = []
+def count_by_partition(quotes):
+    """Number of quotes in each partition, as {(chunk_start, year): count}."""
+    counts = quotes.group_by("chunk_start", pl.col("date").dt.year()).len()
+    return {(chunk, year): n for chunk, year, n in counts.iter_rows()}
 
-    for start, end in PULL_CHUNKS:
-        path = DATA_DIR / raw_filename(start, end)
-        if not path.exists():
-            raise FileNotFoundError(
-                f"Missing raw chunk {path}. Run src/pull_option_data.py first."
-            )
 
-        print(f"\n>> Loading {path.name} ...")
-        # The per-chunk cache is pre-clean: strike_price is 1000x and tb_m3 is
-        # a percent. Clean the whole chunk before partitioning, because the
-        # ffill of tb_m3 is order dependent and must not see year boundaries
-        # that the original two-chunk pipeline did not have.
-        chunk = clean_optm_data(pd.read_parquet(path))
-        chunk = preprocess(chunk)
-        print(f"   {len(chunk):,} raw rows")
+def run_level_1():
+    """Stage 1. Returns the dividend yields and the quote counts by partition."""
+    tbill_rates = load_tbill_rates(DATA_DIR)
+    unfiltered_file = IncrementalParquet(DATA_DIR / UNFILTERED_FILENAME)
+    l1_file = IncrementalParquet(DATA_DIR / L1_FILENAME)
+    daily_yields, counts = [], []
 
-        for year, sub in chunk.groupby(chunk["date"].dt.year, sort=True):
-            l1, l2, counts = filter_partition(sub)
-            l1_writer.write(l1)
-            l2_parts.append(l2)
-            counts["year"] = year
-            per_year.append(counts)
-            print(
-                f"   {year}: raw {counts['raw']:>9,} "
-                f"-> L1 {counts['l1']:>9,} -> L2 row-wise {counts['after_moneyness']:>9,}"
-            )
-            del l1, l2, sub
+    for partition in list_partitions():
+        quotes = load_partition(DATA_DIR, partition, tbill_rates)
+        count = {"chunk_start": partition.chunk_start, "year": partition.year, "raw": len(quotes)}
+        quotes = f1.identical_filter(quotes)
+        count["identical"] = len(quotes)
+        quotes = f1.same_terms_filter(quotes)
+        count["same_terms"] = len(quotes)
+        unfiltered_file.write(quotes.select(*QUOTE_TERMS, "close", "mid_price"))
 
-        del chunk
-        gc.collect()
+        quotes = f1.zero_bid_filter(quotes)
+        count["zero_bid"] = len(quotes)
+        l1_file.write(quotes.with_columns(chunk_start=pl.lit(partition.chunk_start)))
 
-    l1_writer.close()
-    print(f"\n>> Saved L1 filtered data to {L1_FILENAME}")
+        daily_yields.append(implied_rates.daily_dividend_yield(quotes))
+        counts.append(count)
+        print(f"   {partition.year}: raw {count['raw']:>9,} -> Level 1 {len(quotes):>9,}")
 
-    df = pd.concat(l2_parts, ignore_index=True)
-    del l2_parts
-    gc.collect()
-    return df, pd.DataFrame(per_year)
+    unfiltered_file.close()
+    l1_file.close()
+    return implied_rates.smooth_dividend_yield(pl.concat(daily_yields)), counts
+
+
+def run_level_2(quotes, count):
+    """Stage 2 for one partition. Records the count after each filter in `count`."""
+    quotes = f2.days_to_maturity_filter(quotes)
+    count["days_to_maturity"] = len(quotes)
+    quotes = f2.add_implied_volatility(quotes, rate_column="tb_m3", name="iv_tbill")
+    quotes = f2.iv_range_filter(quotes)
+    count["iv_range"] = len(quotes)
+    quotes = f2.moneyness_filter(quotes)
+    count["moneyness"] = len(quotes)
+    quotes, pairs = f2.negative_rate_filter(quotes)
+    count["negative_rate"] = len(quotes)
+    quotes = f2.add_rate_and_volatility(quotes, pairs)
+    quotes = f2.unable_to_compute_iv_filter(quotes)
+    count["no_iv"] = len(quotes)
+    return quotes
+
+
+def run_level_3(quotes, counts):
+    """Stage 3. Saves the result of each filter and records its counts."""
+    quotes = f3.iv_outlier_filter(quotes)
+    after_iv = count_by_partition(quotes)
+    quotes.write_parquet(DATA_DIR / L3_IV_ONLY_FILENAME)
+
+    quotes = f3.put_call_parity_filter(quotes).sort(QUOTE_TERMS)
+    after_parity = count_by_partition(quotes)
+    quotes.write_parquet(DATA_DIR / L3_FILENAME)
+    shutil.copyfile(DATA_DIR / L3_FILENAME, DATA_DIR / FINAL_FILENAME)
+
+    for count in counts:
+        key = (count["chunk_start"], count["year"])
+        count["iv_outlier"] = after_iv.get(key, 0)
+        count["parity_outlier"] = after_parity.get(key, 0)
 
 
 def main():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    print("=== Stage 1: per-year Level 1 and row-wise Level 2 ===")
-    df, per_year = run_partitioned_stage()
-    n_raw = int(per_year["raw"].sum())
-    n_l1 = int(per_year["l1"].sum())
-    print(f"\n>> Post row-wise Level 2: {len(df):,} rows")
+    print("=== Stage 1: Level 1 filters and dividend yields ===")
+    dividend_yields, counts = run_level_1()
 
-    print("\n=== Stage 2: global Level 2 filters ===")
-    before = len(df)
-    df = f2.implied_interest_rate_filter(df)
-    print(f">> Implied interest rate filter: {before:,} -> {len(df):,}")
+    print("\n=== Stage 2: Level 2 filters ===")
+    level_1 = pl.scan_parquet(DATA_DIR / L1_FILENAME)
+    parts = []
+    for count in counts:
+        in_partition = (pl.col("chunk_start") == count["chunk_start"]) & (
+            pl.col("date").dt.year() == count["year"]
+        )
+        quotes = level_1.filter(in_partition).collect()
+        quotes = implied_rates.add_dividend_yield(quotes, dividend_yields)
+        quotes = f3.add_iv_distance(run_level_2(quotes, count))
+        parts.append(quotes)
+        print(f"   {count['year']}: Level 2 {len(quotes):>9,}")
 
-    before = len(df)
-    df = f2.unable_to_compute_iv_filter(df)
-    print(f">> Unable to compute IV filter:  {before:,} -> {len(df):,}")
+    quotes = pl.concat(parts)
+    del parts
+    quotes.write_parquet(DATA_DIR / L2_FILENAME)
 
-    n_l2 = len(df)
-    df.to_parquet(DATA_DIR / L2_FILENAME, index=False)
-    print(f">> Saved L2 filtered data to {L2_FILENAME}")
+    print("\n=== Stage 3: Level 3 filters ===")
+    run_level_3(quotes, counts)
 
-    print("\n=== Stage 3: global Level 3 filters ===")
-    before = len(df)
-    l2_with_fit, df = f3.IV_filter(df, DATE_RANGE, data_dir=DATA_DIR)
-    del l2_with_fit  # only returned for run_filter API compatibility; ~1 GB
-    gc.collect()
-    print(f">> IV filter: {before:,} -> {len(df):,}")
-
-    before = len(df)
-    df = f3.put_call_filter(df, DATE_RANGE)
-    print(f">> Put-call parity filter: {before:,} -> {len(df):,}")
-
-    n_l3 = len(df)
-    df.to_parquet(DATA_DIR / L3_FILENAME, index=False)
-    print(f">> Saved L3 filtered data to {L3_FILENAME}")
-
-    final_savefile = DATA_DIR / FINAL_FILENAME
-    df.to_parquet(final_savefile, index=True)
-    print(f">> Final filtered data saved to {final_savefile}")
-
-    # Per-year survival rates: the report compares 1996-2019 against 2020-2024,
-    # so how much of each year the filters remove is a diagnostic the reader
-    # needs in order to judge whether the two periods are comparable.
-    per_year["l1_survival"] = (per_year["l1"] / per_year["raw"]).round(4)
-    per_year["iv_cap_dropped"] = per_year["after_dtm"] - per_year["after_iv_range"]
-    per_year["iv_cap_share"] = (
-        per_year["iv_cap_dropped"] / per_year["after_dtm"]
-    ).round(4)
-    per_year.to_csv(OUTPUT_DIR / f"filter_diagnostics_{DATE_RANGE}.csv", index=False)
-    print(f">> Wrote per-year filter diagnostics to _output/filter_diagnostics_{DATE_RANGE}.csv")
-
-    print("\n=== Filter Summary ===")
-    print(f"Raw data:     {n_raw:,.0f} records")
-    print(f"L1 filtered:  {n_l1:,.0f} records")
-    print(f"L2 filtered:  {n_l2:,.0f} records")
-    print(f"L3 filtered:  {n_l3:,.0f} records")
-    total_removed = n_raw - n_l3
-    print(f"Total removed: {total_removed:,.0f} ({total_removed/n_raw:.2%})")
+    diagnostics = pl.DataFrame(counts)
+    diagnostics.write_csv(OUTPUT_DIR / DIAGNOSTICS_FILENAME)
+    print(diagnostics.select(pl.exclude("chunk_start", "year").sum()).unpivot())
+    print(f">> Saved the filtered quotes to {FINAL_FILENAME}")
 
 
 if __name__ == "__main__":

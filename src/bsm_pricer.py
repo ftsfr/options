@@ -1,260 +1,96 @@
 """
-This module provides Black-Scholes-Merton option pricing functions
-and implied volatility calculations.
+Black-Scholes-Merton (BSM) values for European index options with a continuous
+dividend yield.
+
+All functions work on numpy arrays. `is_call` is a boolean array: True for a
+call, False for a put. Rates and dividend yields are continuously compounded
+annual decimals and `years` is the time to expiration in years.
 """
 
 import numpy as np
-from scipy.stats import norm
-from scipy.optimize import brentq
+from scipy.special import ndtr
+
+SQRT_2PI = np.sqrt(2 * np.pi)
 
 
-# === Black-Scholes-Merton Pricing ===
+def _d1(spot, strike, years, rate, dividend_yield, volatility):
+    """The d1 term of the BSM formula."""
+    drift = rate - dividend_yield + 0.5 * volatility**2
+    return (np.log(spot / strike) + drift * years) / (volatility * np.sqrt(years))
 
 
-def bsm_call_price(S, K, T, r, sigma):
+def bsm_price(spot, strike, years, rate, dividend_yield, volatility, is_call):
+    """BSM price of a European option."""
+    sign = np.where(is_call, 1.0, -1.0)
+    d1 = _d1(spot, strike, years, rate, dividend_yield, volatility)
+    d2 = d1 - volatility * np.sqrt(years)
+    discounted_spot = spot * np.exp(-dividend_yield * years)
+    discounted_strike = strike * np.exp(-rate * years)
+    return sign * (discounted_spot * ndtr(sign * d1) - discounted_strike * ndtr(sign * d2))
+
+
+def bsm_delta(spot, strike, years, rate, dividend_yield, volatility, is_call):
+    """BSM delta: positive for a call, negative for a put."""
+    sign = np.where(is_call, 1.0, -1.0)
+    d1 = _d1(spot, strike, years, rate, dividend_yield, volatility)
+    return sign * np.exp(-dividend_yield * years) * ndtr(sign * d1)
+
+
+def bsm_vega(spot, strike, years, rate, dividend_yield, volatility):
+    """BSM vega, per unit of volatility. The same for calls and puts."""
+    d1 = _d1(spot, strike, years, rate, dividend_yield, volatility)
+    density = np.exp(-0.5 * d1**2) / SQRT_2PI
+    return spot * np.exp(-dividend_yield * years) * np.sqrt(years) * density
+
+
+def bsm_elasticity(price, spot, strike, years, rate, dividend_yield, volatility, is_call):
+    """Elasticity of the option price with respect to the index, delta * S / V.
+
+    Above 1 for a call and below -1 for a put (CJS 2013, p. 236). `price` is the
+    option's own price, which equals the BSM price when `volatility` is the
+    volatility implied by it.
     """
-    Calculate Black-Scholes-Merton call option price.
-
-    Parameters:
-    -----------
-    S : float or array
-        Current stock price
-    K : float or array
-        Strike price
-    T : float or array
-        Time to expiration (in years)
-    r : float or array
-        Risk-free interest rate
-    sigma : float or array
-        Volatility
-
-    Returns:
-    --------
-    float or array
-        Call option price
-    """
-    d1 = (np.log(S / K) + (r + 0.5 * sigma**2) * T) / (sigma * np.sqrt(T))
-    d2 = d1 - sigma * np.sqrt(T)
-    call_price = S * norm.cdf(d1) - K * np.exp(-r * T) * norm.cdf(d2)
-    return call_price
+    delta = bsm_delta(spot, strike, years, rate, dividend_yield, volatility, is_call)
+    return delta * spot / price
 
 
-def bsm_put_price(S, K, T, r, sigma):
-    """
-    Calculate Black-Scholes-Merton put option price.
-
-    Parameters:
-    -----------
-    S : float or array
-        Current stock price
-    K : float or array
-        Strike price
-    T : float or array
-        Time to expiration (in years)
-    r : float or array
-        Risk-free interest rate
-    sigma : float or array
-        Volatility
-
-    Returns:
-    --------
-    float or array
-        Put option price
-    """
-    d1 = (np.log(S / K) + (r + 0.5 * sigma**2) * T) / (sigma * np.sqrt(T))
-    d2 = d1 - sigma * np.sqrt(T)
-    put_price = K * np.exp(-r * T) * norm.cdf(-d2) - S * norm.cdf(-d1)
-    return put_price
-
-
-def bsm_price(S, K, T, r, sigma, option_type="call"):
-    """
-    Calculate Black-Scholes-Merton option price.
-
-    Parameters:
-    -----------
-    S : float or array
-        Current stock price
-    K : float or array
-        Strike price
-    T : float or array
-        Time to expiration (in years)
-    r : float or array
-        Risk-free interest rate
-    sigma : float or array
-        Volatility
-    option_type : str
-        'call' or 'put'
-
-    Returns:
-    --------
-    float or array
-        Option price
-    """
-    if option_type.lower() == "call":
-        return bsm_call_price(S, K, T, r, sigma)
-    elif option_type.lower() == "put":
-        return bsm_put_price(S, K, T, r, sigma)
-    else:
-        raise ValueError("option_type must be 'call' or 'put'")
-
-
-# === Greeks ===
-
-
-def bsm_delta(S, K, T, r, sigma, option_type="call"):
-    """
-    Calculate Black-Scholes-Merton delta.
-
-    Parameters:
-    -----------
-    S : float or array
-        Current stock price
-    K : float or array
-        Strike price
-    T : float or array
-        Time to expiration (in years)
-    r : float or array
-        Risk-free interest rate
-    sigma : float or array
-        Volatility
-    option_type : str
-        'call' or 'put'
-
-    Returns:
-    --------
-    float or array
-        Option delta
-    """
-    d1 = (np.log(S / K) + (r + 0.5 * sigma**2) * T) / (sigma * np.sqrt(T))
-    if option_type.lower() == "call":
-        return norm.cdf(d1)
-    elif option_type.lower() == "put":
-        return norm.cdf(d1) - 1
-    else:
-        raise ValueError("option_type must be 'call' or 'put'")
-
-
-def bsm_elasticity(S, K, T, r, sigma, option_type="call"):
-    """
-    Calculate Black-Scholes-Merton elasticity (omega).
-    Elasticity = Delta * S / Price
-
-    Parameters:
-    -----------
-    S : float or array
-        Current stock price
-    K : float or array
-        Strike price
-    T : float or array
-        Time to expiration (in years)
-    r : float or array
-        Risk-free interest rate
-    sigma : float or array
-        Volatility
-    option_type : str
-        'call' or 'put'
-
-    Returns:
-    --------
-    float or array
-        Option elasticity
-    """
-    delta = bsm_delta(S, K, T, r, sigma, option_type)
-    price = bsm_price(S, K, T, r, sigma, option_type)
-    return delta * S / price
-
-
-# === Implied Volatility ===
-
-
-def bsm_implied_vol(
-    market_price, S, K, T, r, option_type="call", lower=0.001, upper=5.0, tol=1e-8
+def implied_volatility(
+    price, spot, strike, years, rate, dividend_yield, is_call, tolerance=1e-7, max_iterations=80
 ):
+    """Volatility at which the BSM price equals `price`.
+
+    Newton's method, falling back to bisection whenever a Newton step leaves the
+    current bracket. Returns NaN where no volatility exists: the price is below
+    the discounted intrinsic value (negative time value) or above the option's
+    upper bound.
     """
-    Calculate implied volatility using Brent's method.
+    sign = np.where(is_call, 1.0, -1.0)
+    discounted_spot = spot * np.exp(-dividend_yield * years)
+    discounted_strike = strike * np.exp(-rate * years)
+    lower_bound = np.maximum(sign * (discounted_spot - discounted_strike), 0.0)
+    upper_bound = np.where(is_call, discounted_spot, discounted_strike)
+    solvable = (price > lower_bound) & (price < upper_bound)
 
-    Parameters:
-    -----------
-    market_price : float
-        Observed market price
-    S : float
-        Current stock price
-    K : float
-        Strike price
-    T : float
-        Time to expiration (in years)
-    r : float
-        Risk-free interest rate
-    option_type : str
-        'call' or 'put'
-    lower : float
-        Lower bound for volatility search
-    upper : float
-        Upper bound for volatility search
-    tol : float
-        Tolerance for convergence
+    volatility = np.where(solvable, 0.2, np.nan)
+    low = np.full(volatility.shape, 1e-3)
+    high = np.full(volatility.shape, 5.0)
+    active = np.flatnonzero(solvable)
 
-    Returns:
-    --------
-    float
-        Implied volatility, or NaN if not found
-    """
-    if T <= 0 or market_price <= 0:
-        return np.nan
+    for _ in range(max_iterations):
+        if active.size == 0:
+            break
+        guess = volatility[active]
+        inputs = (spot[active], strike[active], years[active], rate[active], dividend_yield[active])
+        error = bsm_price(*inputs, guess, is_call[active]) - price[active]
+        low[active] = np.where(error <= 0, guess, low[active])
+        high[active] = np.where(error > 0, guess, high[active])
 
-    def objective(sigma):
-        return bsm_price(S, K, T, r, sigma, option_type) - market_price
+        with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+            newton = guess - error / bsm_vega(*inputs, guess)
+        inside = (newton > low[active]) & (newton < high[active])
+        update = np.where(inside, newton, 0.5 * (low[active] + high[active]))
 
-    try:
-        # Check bounds
-        f_lower = objective(lower)
-        f_upper = objective(upper)
+        volatility[active] = update
+        active = active[np.abs(update - guess) >= tolerance]
 
-        if f_lower * f_upper > 0:
-            return np.nan
-
-        iv = brentq(objective, lower, upper, xtol=tol)
-        return iv
-    except (ValueError, RuntimeError):
-        return np.nan
-
-
-def calc_implied_vol_vectorized(df, price_col="mid_price", option_type_col="cp_flag"):
-    """
-    Calculate implied volatility for a DataFrame of options.
-
-    Parameters:
-    -----------
-    df : pd.DataFrame
-        DataFrame with columns: close (underlying), strike_price, days_to_maturity, tb_m3
-    price_col : str
-        Column name for option price
-    option_type_col : str
-        Column name for option type (C/P)
-
-    Returns:
-    --------
-    pd.Series
-        Implied volatilities
-    """
-    import pandas as pd
-
-    results = []
-    for idx, row in df.iterrows():
-        try:
-            option_type = "call" if row[option_type_col] == "C" else "put"
-            T = row["days_to_maturity"].days / 365.0 if hasattr(row["days_to_maturity"], "days") else row["days_to_maturity"] / 365.0
-            iv = bsm_implied_vol(
-                market_price=row[price_col],
-                S=row["close"],
-                K=row["strike_price"],
-                T=T,
-                r=row["tb_m3"] / 100,
-                option_type=option_type,
-            )
-            results.append(iv)
-        except Exception:
-            results.append(np.nan)
-
-    return pd.Series(results, index=df.index)
+    return volatility
