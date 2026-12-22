@@ -24,7 +24,7 @@ from date_config import (
     RAW_FILENAMES,
 )
 from option_quotes import UNFILTERED_FILENAME
-from validate_against_published import HKM_PATH
+from validate_against_published import CJS_PATH, HKM_PATH
 
 BASE_DIR = chartbook.env.get_project_root()
 DATA_DIR = BASE_DIR / "_data"
@@ -159,8 +159,8 @@ def task_validate():
             "src/calc_portfolios.py",
             DATA_DIR / DAILY_FILENAME,
             OUTPUT_DIR / DIAGNOSTICS_FILENAME,
-            # Built by a sibling repository, so it may not be there yet.
-            *([HKM_PATH] if HKM_PATH.exists() else []),
+            # A posted file and one built by a sibling repository: either may be missing.
+            *[path for path in (CJS_PATH, HKM_PATH) if path.exists()],
         ],
         "targets": [OUTPUT_DIR / "validation_filter_counts.csv"],
         "verbosity": 2,

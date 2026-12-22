@@ -62,11 +62,11 @@ CJS describe compounding daily portfolio returns into monthly returns (p. 236). 
 
 The evidence, of which `validate_against_published.py` reproduces the first two points:
 
-- **Leaving out one day a month.** The average correlation of our 18 series with HKM's is 0.948 when all days are included and 0.998 without the first day. Leaving out any other of the first or last four days lowers it to between 0.90 and 0.92.
-- **Regression.** The gap between our full monthly return and the published one has a loading of 0.98 to 1.01 on the return of the first day for the calls, and 1.02 to 1.13 for the puts. The standard errors are below 0.04. A loading of one is what a missing day would give.
+- **Leaving out one day a month.** The average correlation of our 54 series with the ones CJS posted is 0.947 when all days are included and 0.996 without the first day. Leaving out any other of the first or last four days lowers it to between 0.90 and 0.92. With HKM's 18 series the result is the same (0.948 and 0.998).
+- **Regression.** The gap between our full monthly return and the published one has a loading of 0.98 to 1.01 on the return of the first day for HKM's calls, and 1.02 to 1.13 for their puts. The standard errors are below 0.04. For the 54 CJS series the loadings are 0.93 to 1.03 and 1.01 to 1.16, with standard errors up to 0.07. A loading of one is what a missing day would give.
 - **Independent data.** From February 1996 to January 2012, the published return of the 0.90 call has a loading of 0.93 on the index return over the rest of the month and 0.04 (standard error 0.04) on the first day. The same pattern holds for April 1986 to December 1995, where the index return is replaced by the average of five Fama-French portfolios: those of the largest firms among the 25 sorted on size and book-to-market. The loading is 0.90 on the rest of the month and 0.11 (standard error 0.13) on the first day.
 
-The comparison is with HKM's series, which are averages of the CJS portfolios over maturities. Over the same 310 months, their average returns lie between the 30-day and 90-day averages in CJS Table 3, to rounding. Table 3 therefore appears to share this feature.
+HKM's 18 series are the averages of the 54 posted CJS series over maturities: they agree to rounding (0.005 points) in all 310 months. The feature therefore comes from the CJS series.
 
 We have not seen the authors' code, so this is an inference from the returns. We also do not know whether it was intended: buying at the close of the first trading day may have been a deliberate convention.
 
@@ -167,11 +167,23 @@ January 1996 to January 2012, in percent a month. **The first day of each month 
 
 The remaining differences are largest for out-of-the-money options, where fewer contracts are close to the target and the filters matter most.
 
-To repeat the comparison, build the sibling repository `he_kelly_manela` and run `doit validate`. Without that repository's data, only the filter counts are compared.
+**The 54 individual series.** They are posted on Alexi Savov's web page at NYU Stern. The comparison is the same as above, again without the first day of each month, from January 1996 to January 2012 and in percent a month. Each row summarizes nine portfolios.
+
+| Portfolios | Correlation, lowest | Correlation, average | Mean, here | Mean, CJS | Difference in means, range | Mean absolute error, average |
+|---|---:|---:|---:|---:|---:|---:|
+| Calls, 30 days | 0.964 | 0.989 | 0.05 | 0.00 | -0.03 to 0.14 | 0.33 |
+| Calls, 60 days | 0.989 | 0.997 | 0.08 | 0.06 | -0.01 to 0.05 | 0.16 |
+| Calls, 90 days | 0.996 | 0.998 | 0.13 | 0.11 | 0.01 to 0.03 | 0.12 |
+| Puts, 30 days | 0.991 | 0.997 | 0.80 | 0.84 | -0.20 to 0.02 | 0.29 |
+| Puts, 60 days | 0.997 | 0.999 | 0.66 | 0.65 | -0.03 to 0.03 | 0.15 |
+| Puts, 90 days | 0.996 | 0.999 | 0.59 | 0.57 | 0.01 to 0.03 | 0.13 |
+
+The correlation is above 0.99 for 50 of the 54. The fit is weakest for 30-day options far out of the money: the 1.10 call has a correlation of 0.964 and a mean 0.14 points above the published one, and the mean of the 0.90 put is 0.20 points below it. `_output/validation_cjs.csv` has every portfolio.
+
+To repeat the comparisons, save the posted file as `_data/DataThePuzzleOfOptionReturns.txt`, build the sibling repository `he_kelly_manela`, and run `doit validate`. A comparison is skipped if its data are missing.
 
 ### What has not been validated
 
-- The 54 individual series. HKM's series are averages over maturities, so the comparison cannot separate the 30, 60 and 90-day portfolios.
 - Returns after January 2012. No published series covers them.
 - The level of returns against CJS Table 3 directly. The table covers April 1986 to January 2012 and this dataset starts in 1996, so its averages should not be expected to match.
 

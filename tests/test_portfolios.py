@@ -341,3 +341,23 @@ def test_output_names_and_layout():
     assert long.index.names == ["ftfsa_id", "date"]
     assert long.columns.tolist() == ["return"]
     assert long.index[0] == ("cjs_C_1000_30", pd.Timestamp("2001-01-31"))
+
+
+# === Published series ===
+
+
+def test_load_cjs_names_columns_and_returns_net_returns(tmp_path):
+    from validate_against_published import load_cjs
+
+    path = tmp_path / "cjs.txt"
+    path.write_text(
+        "Gross monthly returns.\t\t\n"
+        "type\tcall\tput\n"
+        "expiration\t30\t90\n"
+        "moneyness\t92.5\t110\n"
+        "198604\t1.01\t0.98\n"
+    )
+    published = load_cjs(path)
+    assert list(published.columns) == ["C_925_30", "P_1100_90"]
+    assert published.index[0] == pd.Period("1986-04", "M")
+    np.testing.assert_allclose(published.iloc[0], [0.01, -0.02])

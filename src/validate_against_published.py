@@ -1,8 +1,11 @@
 """
 Compare the portfolios with the published ones.
 
-Two public sources are used:
+Three public sources are used:
 
+- The 54 monthly series that Alexi Savov posts for CJS (2013), as the text file
+  `DataThePuzzleOfOptionReturns.txt`, April 1986 to January 2012. Put it in
+  `_data` to run this comparison. Without it, the comparison is skipped.
 - HKM (2017): their file of factors and test assets. The sibling repository
   `he_kelly_manela` downloads it. Without that file, this comparison is skipped.
   Columns Options_01 to Options_09 are the calls and Options_10 to Options_18 the
@@ -45,6 +48,10 @@ HKM_PATH = (
     / "He_Kelly_Manela_Factors_And_Test_Assets_monthly.csv"
 )
 
+# Gross monthly returns, tab-separated. The first line describes the file, and the
+# next three give the type, days to expiration and moneyness of every column.
+CJS_PATH = DATA_DIR / "DataThePuzzleOfOptionReturns.txt"
+
 # The OptionMetrics part of the paper's sample.
 START, END = "1996-01", "2012-01"
 
@@ -73,6 +80,18 @@ def load_hkm(path=HKM_PATH):
     returns = published[[f"Options_{i:02d}" for i in range(1, 19)]]
     returns.columns = [portfolio_name(cp_flag, m) for cp_flag in "CP" for m in MONEYNESS_TARGETS]
     return returns.set_index(pd.PeriodIndex(month, freq="M")).dropna(how="all")
+
+
+def load_cjs(path=CJS_PATH):
+    """The authors' 54 option portfolios as monthly decimal returns."""
+    published = pd.read_csv(path, sep="\t", skiprows=1, header=[0, 1, 2], index_col=0)
+    published = published.dropna(how="all", axis=1).dropna(how="all")
+    published.columns = [
+        portfolio_name(kind[0].upper(), float(moneyness) / 100, int(maturity))
+        for kind, maturity, moneyness in published.columns
+    ]
+    month = pd.to_datetime(published.index.astype(int).astype(str), format="%Y%m")
+    return published.set_index(pd.PeriodIndex(month, freq="M")) - 1
 
 
 def drop_first_day_of_month(daily_returns):
@@ -104,18 +123,19 @@ def compare(ours, published):
     ).rename_axis("portfolio")
 
 
-def correlation_without_each_day(daily_returns, published, days=4):
+def correlation_without_each_day(daily_returns, published, combine=lambda x: x, days=4):
     """Average correlation with the published series after dropping one day a month.
 
     If the published returns simply contained noise, no particular day would
-    matter. Negative positions count from the end of the month.
+    matter. Negative positions count from the end of the month. `combine` turns our
+    54 monthly series into the published ones (HKM average over maturities).
     """
     month = pd.Series(daily_returns.index.to_period("M"), index=daily_returns.index)
     from_start = month.groupby(month).cumcount()
     from_end = -1 - month.groupby(month).cumcount(ascending=False)
 
     def average_correlation(returns):
-        monthly = average_over_maturities(monthly_by_period(returns)).loc[START:END]
+        monthly = combine(monthly_by_period(returns)).loc[START:END]
         return monthly.corrwith(published.loc[START:END]).mean()
 
     result = {"none": average_correlation(daily_returns)}
@@ -126,15 +146,15 @@ def correlation_without_each_day(daily_returns, published, days=4):
     return pd.Series(result, name="average_correlation").rename_axis("day_left_out")
 
 
-def first_day_loading(daily_returns, published):
+def first_day_loading(daily_returns, published, combine=lambda x: x):
     """Regress our full monthly return less the published one on the month's first day.
 
     A loading of one is what a published return without that day would give. Returns
     the loading and its standard error for every portfolio.
     """
-    gap = average_over_maturities(monthly_by_period(daily_returns)) - published
+    gap = combine(monthly_by_period(daily_returns)) - published
     first_day = daily_returns[~daily_returns.index.to_period("M").duplicated()]
-    first_day = average_over_maturities(first_day.set_index(first_day.index.to_period("M")))
+    first_day = combine(first_day.set_index(first_day.index.to_period("M")))
     results = {}
     for name in published.columns:
         data = pd.DataFrame({"gap": gap[name], "first": first_day[name]}).loc[START:END].dropna()
@@ -163,16 +183,31 @@ def save(table, filename):
     print(f"\n=== {filename} ===\n{table.round(3).to_string()}")
 
 
+def compare_with(published, name, combine=lambda x: x):
+    """Save the three comparisons with one set of published series."""
+    daily = pd.read_parquet(DATA_DIR / DAILY_FILENAME)
+    ex_first_day = combine(monthly_by_period(drop_first_day_of_month(daily)))
+    save(compare(ex_first_day, published), f"validation_{name}.csv")
+    save(
+        correlation_without_each_day(daily, published, combine),
+        f"validation_{name}_day_left_out.csv",
+    )
+    save(
+        first_day_loading(daily, published, combine),
+        f"validation_{name}_first_day_loading.csv",
+    )
+
+
 def main():
     save(compare_filter_counts(), "validation_filter_counts.csv")
 
+    if CJS_PATH.exists():
+        compare_with(load_cjs(), "cjs")
+    else:
+        print(f">> Skipped the comparison with CJS: {CJS_PATH} not found")
+
     if HKM_PATH.exists():
-        daily = pd.read_parquet(DATA_DIR / DAILY_FILENAME)
-        ex_first_day = monthly_by_period(drop_first_day_of_month(daily))
-        published = load_hkm()
-        save(compare(average_over_maturities(ex_first_day), published), "validation_hkm.csv")
-        save(correlation_without_each_day(daily, published), "validation_day_left_out.csv")
-        save(first_day_loading(daily, published), "validation_first_day_loading.csv")
+        compare_with(load_hkm(), "hkm", combine=average_over_maturities)
     else:
         print(f">> Skipped the comparison with HKM: {HKM_PATH} not found")
 
