@@ -55,6 +55,13 @@ hkm_stats['skewness'] = hkm_wide.skew()
 hkm_stats['kurtosis'] = hkm_wide.kurtosis()
 print(hkm_stats[['mean', 'std', 'min', 'max', 'skewness', 'kurtosis']].to_string())
 
+# %% [markdown]
+# The chart shows the at-the-money (ATM) and 5% out-of-the-money (OTM) portfolios.
+# Moneyness is strike/index, so the OTM call is at 1.05 and the OTM put is at 0.95.
+#
+# The put portfolios are short puts. Each option position is scaled by 1/elasticity,
+# which is negative for a put, so these are returns to selling puts, not buying them.
+
 # %%
 # Time series plot of select HKM portfolios
 fig, axes = plt.subplots(2, 2, figsize=(14, 10))
@@ -62,9 +69,9 @@ fig, axes = plt.subplots(2, 2, figsize=(14, 10))
 # Select representative portfolios
 portfolios = [
     ('hkm_C_1000', 'ATM Call'),
-    ('hkm_P_1000', 'ATM Put'),
-    ('hkm_C_950', 'ITM Call (0.95)'),
-    ('hkm_P_1050', 'ITM Put (1.05)')
+    ('hkm_P_1000', 'Short ATM Put'),
+    ('hkm_C_1050', 'OTM Call (1.05)'),
+    ('hkm_P_950', 'Short OTM Put (0.95)')
 ]
 
 for ax, (port_id, label) in zip(axes.flat, portfolios):

@@ -36,7 +36,7 @@ This pipeline constructs leverage-adjusted SPX option portfolio returns followin
 
 ## Data Coverage
 
-- Time period: January 1996 - December 2019
+- Time period: January 1996 - December 2024
 - Frequency: Monthly
 - Underlying: S&P 500 Index (SPX)
 
