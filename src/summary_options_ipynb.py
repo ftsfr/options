@@ -63,8 +63,8 @@ fig, axes = plt.subplots(2, 2, figsize=(14, 10))
 portfolios = [
     ('hkm_C_1000', 'ATM Call'),
     ('hkm_P_1000', 'ATM Put'),
-    ('hkm_C_950', 'OTM Call (0.95)'),
-    ('hkm_P_1050', 'OTM Put (1.05)')
+    ('hkm_C_950', 'ITM Call (0.95)'),
+    ('hkm_P_1050', 'ITM Put (1.05)')
 ]
 
 for ax, (port_id, label) in zip(axes.flat, portfolios):
@@ -147,5 +147,5 @@ plt.show()
 #
 # - Format: `{source}_{type}_{moneyness}_{maturity}`
 # - type: C (call) or P (put)
-# - moneyness: Strike/Spot * 1000 (e.g., 1000 = ATM, 950 = 5% OTM call)
+# - moneyness: Strike/Spot * 1000 (e.g., 1000 = ATM, 950 = strike 5% below spot: ITM call, OTM put)
 # - maturity: 30, 60, or 90 days (CJS only)
