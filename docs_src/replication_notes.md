@@ -180,7 +180,7 @@ The remaining differences are largest for out-of-the-money options, where fewer 
 
 The correlation is above 0.99 for 50 of the 54. The fit is weakest for 30-day options far out of the money: the 1.10 call has a correlation of 0.964 and a mean 0.14 points above the published one, and the mean of the 0.90 put is 0.20 points below it. `_output/validation_cjs.csv` has every portfolio.
 
-To repeat the comparisons, save the posted file as `_data/DataThePuzzleOfOptionReturns.txt`, build the sibling repository `he_kelly_manela`, and run `doit validate`. A comparison is skipped if its data are missing.
+To repeat the comparisons, save the authors' posted file as `_data/DataThePuzzleOfOptionReturns.txt` and run `uv run doit validate`. Without that file, the comparison with CJS is skipped. The file of HKM is downloaded.
 
 ### What has not been validated
 

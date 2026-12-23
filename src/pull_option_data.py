@@ -9,7 +9,7 @@ import time
 sys.path.insert(0, "./src")
 
 import pandas as pd
-import wrds
+from wrds_once import connection
 
 import chartbook
 
@@ -62,7 +62,7 @@ def pull_year_range(
     Queries each year's table separately and concatenates results.
     """
     print(f">> Connecting to WRDS as {wrds_username}...")
-    db = wrds.Connection(wrds_username=wrds_username, verbose=False)
+    db = connection(wrds_username)
 
     dlist = []
     for year in range(year_start, year_end + 1):
@@ -74,7 +74,6 @@ def pull_year_range(
         print(f"   {year}: {len(dftemp):,} records ({t1}s)")
 
     df = pd.concat(dlist, axis=0, ignore_index=True)
-    db.close()
 
     print(f">> Total records: {len(df):,}")
     return df

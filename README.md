@@ -31,10 +31,8 @@ WRDS OptionMetrics:
 
 ## Usage
 
-1. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). On the first run it installs Python and every
+   package, at the versions in `uv.lock`
 
 2. Set up credentials:
    ```bash
@@ -44,7 +42,7 @@ WRDS OptionMetrics:
 
 3. Run the pipeline:
    ```bash
-   doit
+   uv run doit
    ```
 
 4. View the generated documentation in `docs/index.html`
@@ -54,7 +52,7 @@ The filter step needs about 13 GB of memory. Apart from the WRDS pull, the pipel
 Run the tests, which need no licensed data, with:
 
 ```bash
-python -m pytest tests
+uv run python -m pytest tests
 ```
 
 ## Portfolio Construction

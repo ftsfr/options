@@ -6,8 +6,8 @@ Three public sources are used:
 - The 54 monthly series that Alexi Savov posts for CJS (2013), as the text file
   `DataThePuzzleOfOptionReturns.txt`, April 1986 to January 2012. Put it in
   `_data` to run this comparison. Without it, the comparison is skipped.
-- HKM (2017): their file of factors and test assets. The sibling repository
-  `he_kelly_manela` downloads it. Without that file, this comparison is skipped.
+- HKM (2017): their file of factors and test assets, which `pull_he_kelly_manela.py`
+  downloads.
   Columns Options_01 to Options_09 are the calls and Options_10 to Options_18 the
   puts, each from moneyness 0.90 to 1.10. This order follows from the means and
   volatilities in CJS (2013), Table 3.
@@ -41,12 +41,7 @@ BASE_DIR = chartbook.env.get_project_root()
 DATA_DIR = BASE_DIR / "_data"
 OUTPUT_DIR = BASE_DIR / "_output"
 
-HKM_PATH = (
-    BASE_DIR.parent
-    / "he_kelly_manela"
-    / "_data"
-    / "He_Kelly_Manela_Factors_And_Test_Assets_monthly.csv"
-)
+HKM_PATH = DATA_DIR / "He_Kelly_Manela_Factors_And_Test_Assets_monthly.csv"
 
 # Gross monthly returns, tab-separated. The first line describes the file, and the
 # next three give the type, days to expiration and moneyness of every column.
@@ -206,10 +201,7 @@ def main():
     else:
         print(f">> Skipped the comparison with CJS: {CJS_PATH} not found")
 
-    if HKM_PATH.exists():
-        compare_with(load_hkm(), "hkm", combine=average_over_maturities)
-    else:
-        print(f">> Skipped the comparison with HKM: {HKM_PATH} not found")
+    compare_with(load_hkm(), "hkm", combine=average_over_maturities)
 
 
 if __name__ == "__main__":

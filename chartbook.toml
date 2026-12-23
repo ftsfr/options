@@ -12,16 +12,16 @@ os_compatibility = [
     "Linux",
     "MacOS",
 ]
-requires_chartbook = ">=0.6.0"
+requires_chartbook = ">=0.7.1.dev0"
 
 [scripts]
-build = "doit"
+build = "uv run doit"
 
 [notebooks.summary_options]
 name = "summary_options"
 description = "Summary statistics and visualization of SPX option portfolio returns"
 path = "_output/summary_options_ipynb.ipynb"
-publishable = true
+publish = true
 
 [notes.replication_notes]
 name = "Replication notes"
@@ -172,7 +172,7 @@ WRDS OptionMetrics (SPX options, secid=108105)
 [charts.options_returns_replication]
 name = "SPX Option Portfolio Returns"
 description = "Leverage-adjusted SPX option portfolio returns following He, Kelly, Manela (2017)"
-dataframe = "ftsfr_hkm_option_returns"
+depends_on = ["dataframe/ftsfr_hkm_option_returns"]
 path = "./_output/options_returns_replication.html"
 tags = [
     "options",
@@ -201,7 +201,7 @@ WRDS OptionMetrics (SPX options, secid=108105)
 [charts.options_cumulative_returns]
 name = "SPX Option Portfolio Cumulative Returns"
 description = "Cumulative returns showing growth of $1 invested in SPX option portfolios"
-dataframe = "ftsfr_hkm_option_returns"
+depends_on = ["dataframe/ftsfr_hkm_option_returns"]
 path = "./_output/options_cumulative_returns.html"
 tags = [
     "options",
