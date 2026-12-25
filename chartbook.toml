@@ -12,7 +12,7 @@ os_compatibility = [
     "Linux",
     "MacOS",
 ]
-requires_chartbook = ">=0.7.1.dev0"
+requires_chartbook = ">=0.8.0"
 
 [scripts]
 build = "uv run doit"
