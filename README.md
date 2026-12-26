@@ -1,105 +1,68 @@
-# SPX Options Pipeline
+# SPX Options
 
-This pipeline builds monthly returns of leverage-adjusted S&P 500 index (SPX) option portfolios, following:
+Monthly returns of S&P 500 index (SPX) option portfolios, sorted on moneyness and maturity, from January 1996 to December 2024.
 
-- **CJS (2013)**: Constantinides, Jackwerth, and Savov - 54 portfolios
-- **HKM (2017)**: He, Kelly, and Manela - 18 portfolios
+## What you get
 
-[Replication notes](docs_src/replication_notes.md) explain the method step by step, the problems we found in the papers, where this pipeline departs from them, and how close the results are to the published series.
+| File in `_data/` | Content |
+|---|---|
+| `ftsfr_cjs_option_returns.parquet` | 54 portfolios of Constantinides, Jackwerth, and Savov (2013): calls and puts, 9 levels of moneyness, 3 maturities |
+| `ftsfr_hkm_option_returns.parquet` | 18 portfolios of He, Kelly, and Manela (2017): the averages over the 3 maturities |
 
-> **Data built before December 2026 contained large errors and should be rebuilt.** The largest were away from the money: the average return of the 0.90 put portfolio was 9.3% a month and is now 1.7%. The [notes](docs_src/replication_notes.md#what-was-wrong-in-earlier-versions-of-this-dataset) list what was wrong.
+Columns: `unique_id` (for example `cjs_C_1000_30`), `ds` (month end) and `y` (return, as a decimal).
 
-## Outputs
+## Quickstart
 
-- `_data/ftsfr_cjs_option_returns.parquet`: the 54 CJS portfolios
-- `_data/ftsfr_hkm_option_returns.parquet`: the 18 HKM portfolios
-
-Both have the columns `unique_id`, `ds` (month end), and `y` (return, as a decimal), and cover January 1996 to December 2024.
-
-Before using them, note that:
-
-- Returns are **raw**, not in excess of the risk-free rate.
-- **Put portfolios are short puts.** Every portfolio targets an index beta of one, so puts are sold and calls are bought, with the rest in cash.
-- Each month includes all of its trading days, except January 1996, which starts at the close of January 4, the first day in the data. The returns published by CJS and HKM appear to leave out the first day of every month. Including it raises average returns here by about 0.3 percentage points a month in 1996-2012. See the notes for the evidence.
-
-## Data Source
-
-WRDS OptionMetrics:
-
-- SPX option quotes and index closes (secid=108105)
-- Three-month T-bill rates, used only for a first screen of implied volatilities and for dates without a rate from put-call parity. Portfolios lend and borrow at the rate implied by put-call parity.
-
-## Usage
-
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). On the first run it installs Python and every
-   package, at the versions in `uv.lock`
-
-2. Set up credentials:
-   ```bash
-   cp .env.example .env
-   # Edit .env with your WRDS username
-   ```
-
-3. Run the pipeline:
-   ```bash
-   uv run doit
-   ```
-
-4. View the generated documentation in `docs/index.html`
-
-The filter step needs about 13 GB of memory. Apart from the WRDS pull, the pipeline takes a few minutes.
-
-Run the tests, which need no licensed data, with:
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and a WRDS account with OptionMetrics. Keep your WRDS password in `~/.pgpass`.
 
 ```bash
-uv run python -m pytest tests
+git clone https://github.com/ftsfr/options.git
+cd options
+cp .env.example .env
 ```
 
-## Portfolio Construction
+Set `WRDS_USERNAME` in `.env`, then pull the data and build everything:
 
-54 CJS portfolios = 9 moneyness targets × 3 maturities × 2 option types
+```bash
+uv run doit
+```
 
-- **Moneyness** (strike over index): 0.90, 0.925, 0.95, 0.975, 1.0, 1.025, 1.05, 1.075, 1.10
-- **Maturities**: 30, 60, 90 days to expiration
-- **Types**: Calls and Puts
+The files are written to `_data/`, and a site with charts and documentation to `docs/index.html`.
 
-18 HKM portfolios = averages of the CJS portfolios over the three maturities
+The filter step needs about 13 GB of memory. Apart from the WRDS pull, the build takes a few minutes.
 
-Each day, a portfolio weights all filtered options of its type with a Gaussian kernel around its moneyness and maturity target, scales each position by the option's elasticity, and holds it to the next trading day. On the few days without a filtered quote near the money, positions are held instead of rebalanced. Daily returns are compounded into months.
+### Check that your data match ours
 
-### Filters (CJS Appendix B)
+To match the data used on the current version of the FTSFR website, run:
 
-**Level 1:**
-- Remove duplicate quotes
-- Remove zero bids
+```bash
+uv run chartbook lock --check
+```
 
-**Level 2:**
-- Days to expiration: 7-180
-- Implied volatility: 5-100%
-- Moneyness: 0.8-1.2
-- Remove put-call pairs with a negative parity-implied interest rate
-- Remove quotes with negative time value
+It compares your files with the hashes in `chartbook.lock`. They match if every line has a ✓: `exact match`, or
+`rows match through <date>` if your pull has newer rows. A ✗ names the dates that differ, for example because the source
+has revised its data.
 
-**Level 3:**
-- Remove implied volatilities far from a quadratic fitted to each date, maturity, and type
-- Remove put-call pairs whose implied interest rate is far from the day's median
+## Before you use the data
 
-## Code
+- **Returns are raw,** not in excess of the risk-free rate.
+- **Put portfolios are short puts.** Every portfolio targets an index beta of one, so puts are sold and calls are bought, with the rest in cash.
+- **Averages are about 0.3 percentage points a month higher than the published ones** in 1996-2012. We include every trading day of the month, and the published returns appear to leave out the first.
 
-| File | Purpose |
-|---|---|
-| `src/pull_option_data.py` | Pulls quotes from WRDS |
-| `src/option_quotes.py` | Loads the pulled quotes and converts units |
-| `src/bsm_pricer.py` | Black-Scholes-Merton prices, elasticities, and implied volatilities |
-| `src/implied_rates.py` | Dividend yields and interest rates implied by put-call parity |
-| `src/level_1_filters.py`, `level_2_filters.py`, `level_3_filters.py` | The filters |
-| `src/calc_filters.py` | Runs the filters and records the counts |
-| `src/calc_portfolios.py` | Builds daily and monthly portfolio returns |
-| `src/create_ftsfr_datasets.py` | Writes the two output files |
-| `src/validate_against_published.py` | Compares the results with the published series, where available |
-| `src/sensitivity_checks.py` | Measures the effect of three choices in the portfolio step |
+## Method
+
+Each day, a portfolio holds all filtered options of its type. The weights depend on how close an option is to the moneyness (0.90 to 1.10) and maturity (30, 60 or 90 days) of the portfolio. Each position is scaled by the option's elasticity and held to the next trading day, and daily returns are compounded into months. The filters are those of Constantinides, Jackwerth, and Savov.
+
+## Data sources
+
+- **OptionMetrics (WRDS):** SPX option quotes, index closes and T-bill rates
 
 ## References
 
 - Constantinides, G. M., J. C. Jackwerth, and A. Savov (2013). "The Puzzle of Index Option Returns." *Review of Asset Pricing Studies* 3(2), 229-257.
 - He, Z., B. Kelly, and A. Manela (2017). "Intermediary Asset Pricing: New Evidence from Many Asset Classes." *Journal of Financial Economics* 126(1), 1-35.
+
+## More
+
+- [Replication notes](docs_src/replication_notes.md): the method in detail, comparisons with the papers, and limits of the data
+- [Changelog](CHANGELOG.md): changes to the data
