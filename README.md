@@ -2,6 +2,8 @@
 
 Monthly returns of S&P 500 index (SPX) option portfolios, sorted on moneyness and maturity, from January 1996 to December 2024.
 
+**Replication.** It replicates the option portfolios of both papers below: once the first day of each month is left out, as the published series appear to do, the correlations average 0.998 for the 18 portfolios of He, Kelly, and Manela (2017) and 0.997 for the 54 of Constantinides, Jackwerth, and Savov (2013) (see the [replication notes](docs_src/replication_notes.md#returns)).
+
 ## What you get
 
 | File in `_data/` | Content |
