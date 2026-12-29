@@ -4,8 +4,8 @@ Compare the portfolios with the published ones.
 Three public sources are used:
 
 - The 54 monthly series that Alexi Savov posts for CJS (2013), as the text file
-  `DataThePuzzleOfOptionReturns.txt`, April 1986 to January 2012. Put it in
-  `_data` to run this comparison. Without it, the comparison is skipped.
+  `DataThePuzzleOfOptionReturns.txt`, April 1986 to January 2012, which
+  `pull_cjs.py` downloads.
 - HKM (2017): their file of factors and test assets, which `pull_he_kelly_manela.py`
   downloads.
   Columns Options_01 to Options_09 are the calls and Options_10 to Options_18 the
@@ -37,6 +37,7 @@ from calc_portfolios import (
     portfolio_name,
 )
 from date_config import PULL_CHUNKS
+from pull_cjs import FILENAME as CJS_POSTED_FILENAME
 from pull_he_kelly_manela import MONTHLY, QUARTERLY
 
 BASE_DIR = chartbook.env.get_project_root()
@@ -48,7 +49,7 @@ HKM_QUARTERLY_PATH = DATA_DIR / QUARTERLY
 
 # Gross monthly returns, tab-separated. The first line describes the file, and the
 # next three give the type, days to expiration and moneyness of every column.
-CJS_PATH = DATA_DIR / "DataThePuzzleOfOptionReturns.txt"
+CJS_PATH = DATA_DIR / CJS_POSTED_FILENAME
 
 # The OptionMetrics part of the paper's sample.
 START, END = "1996-01", "2012-01"
@@ -289,11 +290,7 @@ def compare_with(published, name, combine=lambda x: x):
 def main():
     save(compare_filter_counts(), "validation_filter_counts.csv")
 
-    if CJS_PATH.exists():
-        compare_with(load_cjs(), "cjs")
-    else:
-        print(f">> Skipped the comparison with CJS: {CJS_PATH} not found")
-
+    compare_with(load_cjs(), "cjs")
     compare_with(load_hkm(), "hkm", combine=average_over_maturities)
     daily = pd.read_parquet(DATA_DIR / DAILY_FILENAME)
     save(compare_hkm_tables(daily), "hkm_tables_4_and_5.csv")

@@ -93,6 +93,17 @@ def task_pull_hkm():
     }
 
 
+def task_pull_cjs():
+    """Pull the portfolios that Savov posts, for the comparison with the paper."""
+    return {
+        "actions": ["python src/pull_cjs.py"],
+        "file_dep": ["src/pull_cjs.py"],
+        "targets": [CJS_PATH],
+        "verbosity": 2,
+        "task_dep": ["config"],
+    }
+
+
 def task_calc_filters():
     """Apply CJS filters to raw options data."""
     return {
@@ -175,15 +186,16 @@ def task_validate():
             OUTPUT_DIR / DIAGNOSTICS_FILENAME,
             HKM_PATH,
             HKM_QUARTERLY_PATH,
-            # The authors' posted file, saved by hand. It may be missing.
-            *[path for path in (CJS_PATH,) if path.exists()],
+            CJS_PATH,
         ],
         "targets": [
             OUTPUT_DIR / "validation_filter_counts.csv",
+            OUTPUT_DIR / "validation_cjs.csv",
+            OUTPUT_DIR / "validation_hkm.csv",
             OUTPUT_DIR / "hkm_tables_4_and_5.csv",
         ],
         "verbosity": 2,
-        "task_dep": ["calc_portfolios"],
+        "task_dep": ["calc_portfolios", "pull_hkm", "pull_cjs"],
     }
 
 
@@ -201,6 +213,7 @@ def task_test():
             DATA_DIR / "ftsfr_hkm_option_returns.parquet",
             HKM_PATH,
             HKM_QUARTERLY_PATH,
+            CJS_PATH,
         ],
         "verbosity": 2,
         "task_dep": ["format", "validate"],

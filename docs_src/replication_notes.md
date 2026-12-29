@@ -165,7 +165,7 @@ January 1996 to January 2012, in percent a month. **The first day of each month 
 
 The remaining differences are largest for out-of-the-money options, where fewer contracts are close to the target and the filters matter most.
 
-**The 54 individual series.** They are posted on Alexi Savov's web page at NYU Stern. The comparison is the same as above, again without the first day of each month, from January 1996 to January 2012 and in percent a month. Each row summarizes nine portfolios.
+**The 54 individual series.** They are posted on [Alexi Savov's web page](https://pages.stern.nyu.edu/~asavov/alexisavov/Alexi_Savov.html) at NYU Stern. The comparison is the same as above, again without the first day of each month, from January 1996 to January 2012 and in percent a month. Each row summarizes nine portfolios.
 
 | Portfolios | Correlation, lowest | Correlation, average | Mean, here | Mean, CJS | Difference in means, range | Mean absolute error, average |
 |---|---:|---:|---:|---:|---:|---:|
@@ -178,7 +178,7 @@ The remaining differences are largest for out-of-the-money options, where fewer 
 
 The correlation is above 0.99 for 50 of the 54. The fit is weakest for 30-day options far out of the money: the 1.10 call has a correlation of 0.964 and a mean 0.14 points above the published one, and the mean of the 0.90 put is 0.20 points below it. `_output/validation_cjs.csv` has every portfolio.
 
-To repeat the comparisons, save the authors' posted file as `_data/DataThePuzzleOfOptionReturns.txt` and run `uv run doit validate`. Without that file, the comparison with CJS is skipped. The file of HKM is downloaded.
+To repeat the comparisons, run `uv run doit validate`. It downloads the posted files of CJS and HKM.
 
 ### Tables 4 and 5 of HKM
 
