@@ -60,38 +60,7 @@ restrictions = "No"
 pull_method = "Pulled from WRDS OptionMetrics database"
 path = "./_data/ftsfr_hkm_option_returns.parquet"
 date_col = "ds"
-docs = """
-## HKM Option Portfolio Returns
-
-Monthly returns of 18 leverage-adjusted SPX option portfolios, January 1996 to December 2024, following He, Kelly, and Manela (2017).
-
-### Columns
-
-| Column | Description |
-|--------|-------------|
-| unique_id | Portfolio identifier (e.g., hkm_C_1000 = calls with moneyness of 1.00) |
-| ds | Month-end date |
-| y | Monthly return, as a decimal |
-
-### Before using these returns
-
-- They are **raw returns**, not in excess of the risk-free rate.
-- **Put portfolios are short puts.** Every portfolio targets an index beta of one, with the rest in cash.
-- Each month includes all of its trading days, except January 1996, which starts at the close of January 4, the first day in the data. The returns published by CJS and HKM appear to leave out the first day of every month. Including it raises average returns here by about 0.3 percentage points a month in 1996-2012.
-- Files built before December 2026 contained large errors and should be replaced.
-
-The replication notes in this pipeline (`docs_src/replication_notes.md`) give the method, the evidence on the first day, and the comparison with the published series.
-
-### Portfolio Construction
-
-- 18 portfolios = 9 moneyness targets x 2 option types (call/put)
-- Moneyness (strike over index): 0.90, 0.925, 0.95, 0.975, 1.0, 1.025, 1.05, 1.075, 1.10
-- Each is the equal-weighted average of the 30, 60, and 90-day portfolios in `ftsfr_cjs_option_returns`
-
-### Data Source
-
-WRDS OptionMetrics (SPX options, secid=108105)
-"""
+docs_path = "./docs_src/dataframes/ftsfr_hkm_option_returns.md"
 
 [dataframes.ftsfr_cjs_option_returns]
 name = "ftsfr_cjs_option_returns"
@@ -125,49 +94,7 @@ restrictions = "No"
 pull_method = "Pulled from WRDS OptionMetrics database"
 path = "./_data/ftsfr_cjs_option_returns.parquet"
 date_col = "ds"
-docs = """
-## CJS Option Portfolio Returns
-
-Monthly returns of 54 leverage-adjusted SPX option portfolios, January 1996 to December 2024, following Constantinides, Jackwerth, and Savov (2013).
-
-### Columns
-
-| Column | Description |
-|--------|-------------|
-| unique_id | Portfolio identifier (e.g., cjs_C_1000_30 = calls, moneyness of 1.00, 30 days) |
-| ds | Month-end date |
-| y | Monthly return, as a decimal |
-
-### Before using these returns
-
-- They are **raw returns**, not in excess of the risk-free rate.
-- **Put portfolios are short puts.** Every portfolio targets an index beta of one, with the rest in cash.
-- Each month includes all of its trading days, except January 1996, which starts at the close of January 4, the first day in the data. The returns published by CJS and HKM appear to leave out the first day of every month. Including it raises average returns here by about 0.3 percentage points a month in 1996-2012.
-- Files built before December 2026 contained large errors and should be replaced.
-
-The replication notes in this pipeline (`docs_src/replication_notes.md`) give the method, the evidence on the first day, and the comparison with the published series.
-
-### Portfolio Construction
-
-- 54 portfolios = 9 moneyness targets x 3 maturities x 2 option types
-- Moneyness (strike over index): 0.90, 0.925, 0.95, 0.975, 1.0, 1.025, 1.05, 1.075, 1.10
-- Maturities: 30, 60, 90 days
-- Each day, a portfolio weights all filtered options of its type with a Gaussian kernel around its target, so one option can belong to several portfolios
-- Positions are scaled by the option's elasticity, held to the next trading day, and compounded into months
-- On days without a filtered quote with moneyness of 0.95 to 1.05, the portfolios of that option type are not rebalanced
-- Cash earns the interest rate implied by put-call parity
-
-### Data Filtration
-
-Following CJS (2013) Appendix B:
-- Level 1: Remove duplicates, zero bids
-- Level 2: 7-180 days to expiration, implied volatility of 5-100%, moneyness of 0.8-1.2, no negative parity-implied interest rate, no negative time value
-- Level 3: Implied volatility outliers, put-call parity outliers
-
-### Data Source
-
-WRDS OptionMetrics (SPX options, secid=108105)
-"""
+docs_path = "./docs_src/dataframes/ftsfr_cjs_option_returns.md"
 
 [charts.options_returns_replication]
 name = "SPX Option Portfolio Returns"

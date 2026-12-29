@@ -57,7 +57,8 @@ Each day, a portfolio holds all filtered options of its type. The weights depend
 
 ## Data sources
 
-- **OptionMetrics (WRDS):** SPX option quotes, index closes and T-bill rates
+- **OptionMetrics (WRDS):** SPX option quotes and index closes
+- **Federal Reserve (WRDS):** three-month T-bill rate
 
 ## References
 
@@ -66,5 +67,6 @@ Each day, a portfolio holds all filtered options of its type. The weights depend
 
 ## More
 
+- [Documentation of each file](docs_src/dataframes/): how it is computed, step by step, with the formulas
 - [Replication notes](docs_src/replication_notes.md): the method in detail, comparisons with the papers, and limits of the data
 - [Changelog](CHANGELOG.md): changes to the data

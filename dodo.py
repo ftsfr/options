@@ -30,6 +30,7 @@ from validate_against_published import CJS_PATH, HKM_PATH, HKM_QUARTERLY_PATH
 BASE_DIR = chartbook.env.get_project_root()
 DATA_DIR = BASE_DIR / "_data"
 OUTPUT_DIR = BASE_DIR / "_output"
+DATAFRAME_DOCS = sorted(Path("docs_src/dataframes").glob("*.md"))
 OS_TYPE = "nix" if platform.system() != "Windows" else "windows"
 
 
@@ -206,6 +207,8 @@ def task_test():
         "file_dep": [
             *sorted(Path("src").glob("*.py")),
             *sorted(Path("tests").glob("*.py")),
+            "chartbook.toml",
+            *DATAFRAME_DOCS,
             *[DATA_DIR / name for name in RAW_FILENAMES],
             DATA_DIR / FINAL_FILENAME,
             DATA_DIR / DAILY_FILENAME,
@@ -306,6 +309,7 @@ def task_generate_pipeline_site():
         "file_dep": [
             "chartbook.toml",
             "docs_src/replication_notes.md",
+            *DATAFRAME_DOCS,
             *notebook_files,
             OUTPUT_DIR / "options_returns_replication.html",
             OUTPUT_DIR / "options_cumulative_returns.html",
