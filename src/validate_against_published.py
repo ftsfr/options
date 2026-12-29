@@ -10,7 +10,8 @@ Three public sources are used:
   downloads.
   Columns Options_01 to Options_09 are the calls and Options_10 to Options_18 the
   puts, each from moneyness 0.90 to 1.10. This order follows from the means and
-  volatilities in CJS (2013), Table 3.
+  volatilities in CJS (2013), Table 3. The options column of their Tables 4 and 5
+  is computed from their series and from ours.
 - CJS (2013), Table B.1: the number of quotes left after each filter.
 
 The published monthly returns appear to leave out each month's first daily return
@@ -36,12 +37,14 @@ from calc_portfolios import (
     portfolio_name,
 )
 from date_config import PULL_CHUNKS
+from pull_he_kelly_manela import MONTHLY, QUARTERLY
 
 BASE_DIR = chartbook.env.get_project_root()
 DATA_DIR = BASE_DIR / "_data"
 OUTPUT_DIR = BASE_DIR / "_output"
 
-HKM_PATH = DATA_DIR / "He_Kelly_Manela_Factors_And_Test_Assets_monthly.csv"
+HKM_PATH = DATA_DIR / MONTHLY
+HKM_QUARTERLY_PATH = DATA_DIR / QUARTERLY
 
 # Gross monthly returns, tab-separated. The first line describes the file, and the
 # next three give the type, days to expiration and moneyness of every column.
@@ -68,6 +71,26 @@ TABLE_B1 = {
 }
 
 
+# HKM (2017), the options column of Tables 4 and 5: 103 quarters, 1986Q2 to 2011Q4.
+# Returns and prices of risk are in percent a quarter.
+HKM_TABLES = {
+    "mean excess return": 1.11,
+    "dispersion of mean excess returns": 1.47,
+    "mean beta on capital": -0.01,
+    "dispersion of betas on capital": 0.05,
+    "mean beta on the market": 0.83,
+    "dispersion of betas on the market": 0.11,
+    "mean R2": 0.79,
+    "price of capital risk": 22.41,
+    "price of market risk": 2.82,
+    "intercept": -1.11,
+    "cross-sectional R2": 0.99,
+    "mean absolute pricing error": 0.14,
+}
+HKM_QUARTERS = slice("1986Q2", "2011Q4")
+OUR_QUARTERS = slice("1996Q1", "2011Q4")
+
+
 def load_hkm(path=HKM_PATH):
     """HKM's 18 option portfolios as monthly decimal returns."""
     published = pd.read_csv(path)
@@ -87,6 +110,76 @@ def load_cjs(path=CJS_PATH):
     ]
     month = pd.to_datetime(published.index.astype(int).astype(str), format="%Y%m")
     return published.set_index(pd.PeriodIndex(month, freq="M")) - 1
+
+
+def load_hkm_factors(monthly_path=HKM_PATH, quarterly_path=HKM_QUARTERLY_PATH):
+    """The riskless rate by month, and the two factors of HKM by quarter."""
+    monthly = pd.read_csv(monthly_path)
+    month = pd.to_datetime(monthly["yyyymm"].astype(int).astype(str), format="%Y%m")
+    riskless = monthly["rf"].set_axis(pd.PeriodIndex(month, freq="M"))
+    factors = pd.read_csv(quarterly_path)
+    quarter = factors["yyyyq"].astype(int).astype(str)
+    factors.index = pd.PeriodIndex(quarter.str[:4] + "Q" + quarter.str[4:], freq="Q")
+    return riskless, factors[["intermediary_capital_risk_factor", "mkt_rf"]]
+
+
+def _regress(y, x):
+    """Coefficients with the intercept first, R2, and residuals."""
+    x = np.column_stack([np.ones(len(x)), x])
+    coefficients = np.linalg.lstsq(x, y, rcond=None)[0]
+    residuals = y - x @ coefficients
+    return coefficients, 1 - residuals.var() / np.var(y), residuals
+
+
+def hkm_tables(returns, riskless, factors, quarters):
+    """The options column of HKM's Tables 4 and 5, for 18 monthly raw returns.
+
+    Betas come from a time-series regression of quarterly excess returns on shocks to
+    intermediary capital and the market, and prices of risk from a cross-sectional
+    regression of mean excess returns on the betas.
+    """
+    by_quarter = returns.index.asfreq("Q")
+    rate = (1 + riskless.reindex(returns.index)).groupby(by_quarter).prod()
+    excess = (1 + returns).groupby(by_quarter).prod().sub(rate, axis=0).loc[quarters]
+    x = factors.loc[excess.index].to_numpy()
+    fits = [_regress(excess[name].to_numpy(), x) for name in excess]
+    betas = np.array([coefficients[1:] for coefficients, _, _ in fits])
+    means = excess.mean().to_numpy() * 100
+    prices, r2, errors = _regress(means, betas)
+    values = [
+        means.mean(),
+        means.std(ddof=1),
+        betas[:, 0].mean(),
+        betas[:, 0].std(ddof=1),
+        betas[:, 1].mean(),
+        betas[:, 1].std(ddof=1),
+        np.mean([fit[1] for fit in fits]),
+        prices[1],
+        prices[2],
+        prices[0],
+        r2,
+        np.abs(errors).mean(),
+    ]
+    return pd.Series(values, index=list(HKM_TABLES))
+
+
+def compare_hkm_tables(daily_returns):
+    """Tables 4 and 5 of HKM, from their posted series and from ours."""
+    riskless, factors = load_hkm_factors()
+    posted = load_hkm()
+    all_days = average_over_maturities(monthly_by_period(daily_returns))
+    first_day_out = average_over_maturities(
+        monthly_by_period(drop_first_day_of_month(daily_returns))
+    )
+    return pd.DataFrame(
+        {
+            "paper": pd.Series(HKM_TABLES),
+            "posted": hkm_tables(posted, riskless, factors, HKM_QUARTERS),
+            "posted, from 1996": hkm_tables(posted, riskless, factors, OUR_QUARTERS),
+            "ours, first day out": hkm_tables(first_day_out, riskless, factors, OUR_QUARTERS),
+            "ours, all days": hkm_tables(all_days, riskless, factors, OUR_QUARTERS),
+        }
+    ).rename_axis("statistic")
 
 
 def drop_first_day_of_month(daily_returns):
@@ -202,6 +295,8 @@ def main():
         print(f">> Skipped the comparison with CJS: {CJS_PATH} not found")
 
     compare_with(load_hkm(), "hkm", combine=average_over_maturities)
+    daily = pd.read_parquet(DATA_DIR / DAILY_FILENAME)
+    save(compare_hkm_tables(daily), "hkm_tables_4_and_5.csv")
 
 
 if __name__ == "__main__":

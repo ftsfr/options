@@ -25,7 +25,7 @@ from date_config import (
     RAW_FILENAMES,
 )
 from option_quotes import UNFILTERED_FILENAME
-from validate_against_published import CJS_PATH, HKM_PATH
+from validate_against_published import CJS_PATH, HKM_PATH, HKM_QUARTERLY_PATH
 
 BASE_DIR = chartbook.env.get_project_root()
 DATA_DIR = BASE_DIR / "_data"
@@ -83,11 +83,11 @@ def task_pull():
 
 
 def task_pull_hkm():
-    """Pull the file of He, Kelly and Manela, for the comparison with their portfolios."""
+    """Pull the files of He, Kelly and Manela, for the comparison with their results."""
     return {
         "actions": ["python src/pull_he_kelly_manela.py"],
         "file_dep": ["src/pull_he_kelly_manela.py"],
-        "targets": [DATA_DIR / "He_Kelly_Manela_Factors_And_Test_Assets_monthly.csv"],
+        "targets": [HKM_PATH, HKM_QUARTERLY_PATH],
         "verbosity": 2,
         "task_dep": ["config"],
     }
@@ -174,12 +174,36 @@ def task_validate():
             DATA_DIR / DAILY_FILENAME,
             OUTPUT_DIR / DIAGNOSTICS_FILENAME,
             HKM_PATH,
+            HKM_QUARTERLY_PATH,
             # The authors' posted file, saved by hand. It may be missing.
             *[path for path in (CJS_PATH,) if path.exists()],
         ],
-        "targets": [OUTPUT_DIR / "validation_filter_counts.csv"],
+        "targets": [
+            OUTPUT_DIR / "validation_filter_counts.csv",
+            OUTPUT_DIR / "hkm_tables_4_and_5.csv",
+        ],
         "verbosity": 2,
         "task_dep": ["calc_portfolios"],
+    }
+
+
+def task_test():
+    """Check the input data, the code and the finished datasets."""
+    return {
+        "actions": ["python -m pytest -q"],
+        "file_dep": [
+            *sorted(Path("src").glob("*.py")),
+            *sorted(Path("tests").glob("*.py")),
+            *[DATA_DIR / name for name in RAW_FILENAMES],
+            DATA_DIR / FINAL_FILENAME,
+            DATA_DIR / DAILY_FILENAME,
+            DATA_DIR / "ftsfr_cjs_option_returns.parquet",
+            DATA_DIR / "ftsfr_hkm_option_returns.parquet",
+            HKM_PATH,
+            HKM_QUARTERLY_PATH,
+        ],
+        "verbosity": 2,
+        "task_dep": ["format", "validate"],
     }
 
 

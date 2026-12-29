@@ -9,6 +9,7 @@ import polars as pl
 import pytest
 
 BASE_DIR = Path(__file__).resolve().parents[1]
+DATA_DIR = BASE_DIR / "_data"
 sys.path.insert(0, str(BASE_DIR / "src"))
 
 from bsm_pricer import bsm_price  # noqa: E402
@@ -17,6 +18,19 @@ RATE = 0.04
 DIVIDEND_YIELD = 0.02
 VOLATILITY = 0.20
 STRIKES = np.arange(850.0, 1151.0, 25.0)
+
+
+@pytest.fixture(scope="session")
+def data():
+    """Path of a file in _data. The test is skipped if the file has not been built."""
+
+    def path(name):
+        file = DATA_DIR / name
+        if not file.exists():
+            pytest.skip(f"needs _data/{name}: run `uv run doit` first")
+        return file
+
+    return path
 
 
 def weekdays(start, count):

@@ -9,7 +9,7 @@ This page documents how the option portfolios are built, where the method depart
 ## Summary
 
 - The dataset has 54 monthly return series (calls and puts, nine moneyness targets, three maturities) and 18 averages over maturities, from January 1996 to December 2024. They are raw returns, not excess returns.
-- After allowing for one feature of the published data, the 18 series have correlations of 0.990 or higher with HKM's for January 1996 to January 2012.
+- After allowing for one feature of the published data, the 18 series have correlations of 0.990 or higher with HKM's for January 1996 to January 2012. HKM's price of intermediary capital risk is 23.9% a quarter with our series and 23.4% with theirs over the same quarters.
 - That feature is that the published monthly returns appear to leave out the first daily return of every month. The series here keep it, which raises their averages by about 0.3 percentage points a month in 1996-2012.
 
 ## Method
@@ -180,10 +180,45 @@ The correlation is above 0.99 for 50 of the 54. The fit is weakest for 30-day op
 
 To repeat the comparisons, save the authors' posted file as `_data/DataThePuzzleOfOptionReturns.txt` and run `uv run doit validate`. Without that file, the comparison with CJS is skipped. The file of HKM is downloaded.
 
+### Tables 4 and 5 of HKM
+
+HKM estimate the price of intermediary capital risk in seven asset classes. The table below repeats the options column: betas of the 18 portfolios on the capital risk factor and the market (Table 4), and the prices of risk from a regression of mean excess returns on those betas (Table 5). Returns are quarterly, in excess of the T-bill rate and in percent. The factors are the ones HKM post.
+
+| Statistic | HKM (2017) | Their posted returns | Their posted returns, 1996-2011 | Ours, 1996-2011, without the first day of each month | Ours, 1996-2011, all days |
+|---|---:|---:|---:|---:|---:|
+| Mean excess return | 1.11 | 1.11 | 0.38 | 0.41 | 1.39 |
+| Its spread over portfolios | 1.47 | 1.47 | 1.19 | 1.10 | 1.17 |
+| Mean beta, capital | -0.01 | -0.01 | 0.00 | 0.00 | 0.03 |
+| Its spread | 0.05 | 0.05 | 0.03 | 0.04 | 0.04 |
+| Mean beta, market | 0.83 | 0.83 | 0.84 | 0.85 | 0.91 |
+| Its spread | 0.11 | 0.11 | 0.18 | 0.16 | 0.17 |
+| Mean R2 | 0.79 | 0.79 | 0.81 | 0.81 | 0.90 |
+| Price of capital risk | 22.41 | 22.43 | 23.37 | 23.85 | 23.34 |
+| Price of market risk | 2.82 | 2.81 | 2.61 | 0.78 | 1.54 |
+| Intercept | -1.11 | -1.10 | -1.85 | -0.24 | -0.79 |
+| Cross-sectional R2 | 0.99 | 0.99 | 0.95 | 0.94 | 0.95 |
+| Mean absolute pricing error | 0.14 | 0.14 | 0.23 | 0.23 | 0.23 |
+
+HKM use 1986Q2 to 2011Q4, and our data start in 1996, so the fair comparison is between the third and fourth columns of numbers. The price of capital risk, the main result, is nearly the same, also with all days. The price of market risk and the intercept differ. The market betas are so alike that the regression can hardly tell the two apart, and a small difference in means moves one against the other.
+
+With all days, the mean R2 rises from 0.81 to 0.90. The market return of the quarter includes the first day of each month, and returns that leave it out follow the market less closely. This is one more sign that the day is missing from the published series.
+
+`validate_against_published.py` writes the table to `_output/hkm_tables_4_and_5.csv`.
+
 ### What has not been validated
 
-- Returns after January 2012. No published series covers them.
+- Returns after January 2012 against another source. No published series covers them. The tests check that they behave like the earlier ones: betas on the index near one and falling with moneyness, and losses in the known crashes.
 - The level of returns against CJS Table 3 directly. The table covers April 1986 to January 2012 and this dataset starts in 1996, so its averages should not be expected to match.
+
+## Tests
+
+`uv run doit test` runs the tests in `tests/`. Tests that need the data are skipped when the files have not been built.
+
+- `test_filters.py` and `test_portfolios.py` check each rule on small made-up quotes.
+- `test_inputs.py` checks the pulled quotes: every trading day of the exchange is there, the index has its known closes, strikes and rates have the right units, and prices respect the arbitrage bounds. It also computes the VIX from the quotes on 15 days, with the formula of the Cboe, and compares it with the published index. The median gap is below 4% of the index and the largest below 10%.
+- `test_outputs.py` checks the filtered quotes and the returns against the papers: Table B.1 of CJS, the 54 series of CJS, the 18 of HKM, and the options column of HKM's Tables 4 and 5. It also checks the layout of the two datasets.
+
+A failure after a new pull is a reason to look at the data first, and to change the limit only if the data are right.
 
 ## Code
 
@@ -197,5 +232,5 @@ To repeat the comparisons, save the authors' posted file as `_data/DataThePuzzle
 | `src/calc_filters.py` | Runs the filters and records the counts |
 | `src/calc_portfolios.py` | Builds daily and monthly portfolio returns |
 | `src/create_ftsfr_datasets.py` | Writes the two output files |
-| `src/validate_against_published.py` | Compares the results with the published series, where available |
+| `src/validate_against_published.py` | Compares the results with the published series and tables, where available |
 | `src/sensitivity_checks.py` | Measures the effect of three choices in the portfolio step |
