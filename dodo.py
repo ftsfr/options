@@ -179,7 +179,7 @@ def task_format():
     }
 
 
-def task_validate():
+def task_compare_to_papers():
     """Compare the portfolios and filter counts with the published ones."""
     return {
         "actions": ["python src/validate_against_published.py"],
@@ -223,7 +223,7 @@ def task_test():
             CJS_PATH,
         ],
         "verbosity": 2,
-        "task_dep": ["format", "validate"],
+        "task_dep": ["format", "compare_to_papers"],
     }
 
 
