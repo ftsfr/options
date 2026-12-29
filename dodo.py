@@ -33,6 +33,9 @@ OUTPUT_DIR = BASE_DIR / "_output"
 DATAFRAME_DOCS = sorted(Path("docs_src/dataframes").glob("*.md"))
 OS_TYPE = "nix" if platform.system() != "Windows" else "windows"
 
+# A download that fails stops only the tasks that need it.
+DOIT_CONFIG = {"continue": True}
+
 
 
 ## Helpers for handling Jupyter Notebook tasks
@@ -72,8 +75,8 @@ def task_config():
     }
 
 
-def task_pull():
-    """Pull SPX options data from WRDS OptionMetrics."""
+def task_pull_wrds_options():
+    """Pull SPX options data of OptionMetrics from WRDS (WRDS login)."""
     return {
         "actions": ["python src/pull_option_data.py"],
         "file_dep": ["src/pull_option_data.py", "src/date_config.py"],
@@ -84,7 +87,7 @@ def task_pull():
 
 
 def task_pull_hkm():
-    """Pull the files of He, Kelly and Manela, for the comparison with their results."""
+    """Pull the files of He, Kelly and Manela from Manela's website (public), for the comparison with their results."""
     return {
         "actions": ["python src/pull_he_kelly_manela.py"],
         "file_dep": ["src/pull_he_kelly_manela.py"],
@@ -95,7 +98,7 @@ def task_pull_hkm():
 
 
 def task_pull_cjs():
-    """Pull the portfolios that Savov posts, for the comparison with the paper."""
+    """Pull the portfolios that Savov posts on his website (public), for the comparison with the paper."""
     return {
         "actions": ["python src/pull_cjs.py"],
         "file_dep": ["src/pull_cjs.py"],
@@ -130,7 +133,7 @@ def task_calc_filters():
             OUTPUT_DIR / DIAGNOSTICS_FILENAME,
         ],
         "verbosity": 2,
-        "task_dep": ["pull"],
+        "task_dep": ["pull_wrds_options"],
     }
 
 
@@ -208,6 +211,7 @@ def task_test():
             *sorted(Path("src").glob("*.py")),
             *sorted(Path("tests").glob("*.py")),
             "chartbook.toml",
+            "dodo.py",
             *DATAFRAME_DOCS,
             *[DATA_DIR / name for name in RAW_FILENAMES],
             DATA_DIR / FINAL_FILENAME,
