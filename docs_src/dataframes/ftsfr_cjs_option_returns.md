@@ -92,7 +92,7 @@ $$
 
 Three special cases:
 
-- **No quote on the day of sale.** An option that has expired is worth its payoff. On the last trading day of a month, the price comes from a volatility surface fitted to the quotes of that day. Otherwise the option stays in the portfolio at its purchase value until it has a price.
+- **No quote on the day of sale.** An option that has expired is worth its payoff. On the last trading day of a month, the price comes from a volatility surface fitted to the quotes of that day. Otherwise the option and its cash stay in the portfolio at their purchase value, and new positions share the rest. When the option has a price again, its whole return is booked that day.
 - **No filtered quote with $0.95 \le m \le 1.05$.** The portfolios of that type keep their positions that day.
 - **A missing daily return.** The return of the month is missing too, not zero.
 
