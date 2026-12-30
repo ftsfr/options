@@ -18,6 +18,7 @@ Columns: `unique_id` (for example `cjs_C_1000_30`), `ds` (month end) and `y` (re
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and a WRDS account with OptionMetrics. Keep your WRDS password in `~/.pgpass`.
 
 ```bash
+uv tool install chartbook-cli  # once, for every project
 git clone https://github.com/ftsfr/options.git
 cd options
 cp .env.example .env
